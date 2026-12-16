@@ -91,6 +91,10 @@ export default function Estoque() {
   const baixoEstoque = produtos.filter(
     (p) => Number(p.quantity) > 0 && Number(p.quantity) <= 5
   ).length;
+  /* NOVO */
+  const altoEstoque = produtos.filter(
+    (p) => Number(p.quantity) > 10
+  ).length;
 
   return (
     <div style={{ padding: "24px", color: "#071633" }}>
@@ -140,6 +144,16 @@ export default function Estoque() {
           </p>
           <h2 style={{ margin: "8px 0 0", fontSize: "2rem", fontWeight: 800 }}>
             {baixoEstoque}
+          </h2>
+        </div>
+
+        {/* NOVO */}
+        <div style={resumoCardStyle("#16a34a")}>
+          <p style={{ margin: 0, fontSize: "13px", color: "#6b7280", fontWeight: 600 }}>
+            Alto Estoque
+          </p>
+          <h2 style={{ margin: "8px 0 0", fontSize: "2rem", fontWeight: 800 }}>
+            {altoEstoque}
           </h2>
         </div>
       </div>
