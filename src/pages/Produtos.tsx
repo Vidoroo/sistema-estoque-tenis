@@ -26,7 +26,7 @@ const s = {
   card:     { backgroundColor: "#fff", borderRadius: "12px", padding: "24px", boxShadow: "0 2px 10px rgba(0,0,0,0.08)", marginBottom: "24px" } as React.CSSProperties,
   toolbar:  { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", flexWrap: "wrap" as const, gap: "12px" } as React.CSSProperties,
   input:    { padding: "8px 12px", borderRadius: "8px", border: "1px solid #d1d5db", fontSize: "14px", outline: "none", width: "260px" } as React.CSSProperties,
-  select:   { padding: "8px 12px", borderRadius: "8px", border: "1px solid #d1d5db", fontSize: "14px", outline: "none", backgroundColor: "#fff" } as React.CSSProperties, /* NOVO */
+  select:   { padding: "8px 12px", borderRadius: "8px", border: "1px solid #d1d5db", fontSize: "14px", outline: "none", backgroundColor: "#fff" } as React.CSSProperties,
   inputFull:{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #d1d5db", fontSize: "14px", outline: "none", boxSizing: "border-box" as const } as React.CSSProperties,
   label:    { display: "block", fontSize: "13px", fontWeight: 600, color: "#374151", marginBottom: "4px" } as React.CSSProperties,
   fg:       { marginBottom: "14px" } as React.CSSProperties,
@@ -105,8 +105,7 @@ function ordenarTamanhos(a: string, b: string) {
 export default function Produtos() {
   const [products, setProducts] = useState<Product[]>([]);
   const [busca, setBusca]       = useState("");
-  const [filtroTamanho, setFiltroTamanho]       = useState("");                        /* NOVO */
-  const [filtroEstoqueTam, setFiltroEstoqueTam] = useState<"todos" | "com">("todos");  /* NOVO */
+  const [filtroTamanho, setFiltroTamanho] = useState("");   /* NOVO: filtro por numero */
   const [loading, setLoading]   = useState(true);
 
   const [editando, setEditando]         = useState<Product | null>(null);
@@ -198,9 +197,15 @@ export default function Produtos() {
     }
   }
 
-  /* NOVO: lista de tamanhos existentes no catalogo, para o dropdown */
+  /* NOVO: tamanhos que tem estoque em algum produto (qtd > 0), para o dropdown */
   const tamanhosDisponiveis = Array.from(
-    new Set(products.flatMap(p => Object.keys(p.tamanhos || {})))
+    new Set(
+      products.flatMap(p =>
+        Object.entries(p.tamanhos || {})
+          .filter(([, q]) => Number(q) > 0)
+          .map(([t]) => t)
+      )
+    )
   ).sort(ordenarTamanhos);
 
   const produtosFiltrados = products.filter(p => {
@@ -211,11 +216,11 @@ export default function Produtos() {
       p.codigo?.toLowerCase().includes(texto);
     if (!casaBusca) return false;
 
-    /* NOVO: filtro por tamanho + escopo de estoque */
+    /* NOVO: filtro por tamanho = produto com esse numero EM ESTOQUE (qtd > 0).
+       Trata "0" e "" como sem estoque, por isso usa Number(...) > 0. */
     if (filtroTamanho) {
-      const qtd = p.tamanhos?.[filtroTamanho];
-      if (qtd === undefined) return false;                              // produto nao tem esse tamanho
-      if (filtroEstoqueTam === "com" && Number(qtd) <= 0) return false; // sem estoque nesse tamanho
+      const qtd = Number(p.tamanhos?.[filtroTamanho] || 0);
+      if (qtd <= 0) return false;
     }
     return true;
   });
@@ -253,7 +258,7 @@ export default function Produtos() {
         <div style={s.toolbar}>
           <h2 style={{ margin: 0, color: "#071633" }}>Lista de Produtos</h2>
 
-          {/* NOVO: busca + filtro de tamanho + escopo de estoque */}
+          {/* NOVO: busca + filtro de tamanho (produtos com o numero em estoque) */}
           <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" as const, alignItems: "center" }}>
             <input
               style={s.input}
@@ -270,16 +275,6 @@ export default function Produtos() {
               {tamanhosDisponiveis.map(t => (
                 <option key={t} value={t}>{/^[0-9]+$/.test(t) ? `Nr ${t}` : t}</option>
               ))}
-            </select>
-            <select
-              style={s.select}
-              value={filtroEstoqueTam}
-              onChange={e => setFiltroEstoqueTam(e.target.value as "todos" | "com")}
-              disabled={!filtroTamanho}
-              title={!filtroTamanho ? "Escolha um tamanho primeiro" : ""}
-            >
-              <option value="todos">Todos os produtos</option>
-              <option value="com">Com estoque (&gt;0)</option>
             </select>
           </div>
         </div>
