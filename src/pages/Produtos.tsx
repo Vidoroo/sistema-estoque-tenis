@@ -26,6 +26,7 @@ const s = {
   card:     { backgroundColor: "#fff", borderRadius: "12px", padding: "24px", boxShadow: "0 2px 10px rgba(0,0,0,0.08)", marginBottom: "24px" } as React.CSSProperties,
   toolbar:  { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", flexWrap: "wrap" as const, gap: "12px" } as React.CSSProperties,
   input:    { padding: "8px 12px", borderRadius: "8px", border: "1px solid #d1d5db", fontSize: "14px", outline: "none", width: "260px" } as React.CSSProperties,
+  select:   { padding: "8px 12px", borderRadius: "8px", border: "1px solid #d1d5db", fontSize: "14px", outline: "none", backgroundColor: "#fff" } as React.CSSProperties, /* NOVO */
   inputFull:{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #d1d5db", fontSize: "14px", outline: "none", boxSizing: "border-box" as const } as React.CSSProperties,
   label:    { display: "block", fontSize: "13px", fontWeight: 600, color: "#374151", marginBottom: "4px" } as React.CSSProperties,
   fg:       { marginBottom: "14px" } as React.CSSProperties,
@@ -86,9 +87,26 @@ function calcularTotal(tamanhos: Record<string, string>) {
   return Object.values(tamanhos).reduce((acc, v) => acc + (Number(v) || 0), 0);
 }
 
+/* NOVO: ordena tamanhos — numeros primeiro (34,35..), depois faixas (38/39), depois letras/UN */
+function ordenarTamanhos(a: string, b: string) {
+  const parse = (t: string): [number, number] => {
+    if (/^[0-9]+$/.test(t)) return [0, Number(t)];          // numero puro
+    const m = t.match(/^([0-9]+)\//);                        // faixa "38/39"
+    if (m) return [1, Number(m[1])];
+    return [2, Number.POSITIVE_INFINITY];                   // P, M, UN...
+  };
+  const [ra, na] = parse(a);
+  const [rb, nb] = parse(b);
+  if (ra !== rb) return ra - rb;
+  if (na !== nb) return na - nb;
+  return a.localeCompare(b);
+}
+
 export default function Produtos() {
   const [products, setProducts] = useState<Product[]>([]);
   const [busca, setBusca]       = useState("");
+  const [filtroTamanho, setFiltroTamanho]       = useState("");                        /* NOVO */
+  const [filtroEstoqueTam, setFiltroEstoqueTam] = useState<"todos" | "com">("todos");  /* NOVO */
   const [loading, setLoading]   = useState(true);
 
   const [editando, setEditando]         = useState<Product | null>(null);
@@ -180,11 +198,27 @@ export default function Produtos() {
     }
   }
 
-  const produtosFiltrados = products.filter(p =>
-    p.name.toLowerCase().includes(busca.toLowerCase()) ||
-    p.category?.toLowerCase().includes(busca.toLowerCase()) ||
-    p.codigo?.toLowerCase().includes(busca.toLowerCase())
-  );
+  /* NOVO: lista de tamanhos existentes no catalogo, para o dropdown */
+  const tamanhosDisponiveis = Array.from(
+    new Set(products.flatMap(p => Object.keys(p.tamanhos || {})))
+  ).sort(ordenarTamanhos);
+
+  const produtosFiltrados = products.filter(p => {
+    const texto = busca.toLowerCase();
+    const casaBusca =
+      p.name.toLowerCase().includes(texto) ||
+      p.category?.toLowerCase().includes(texto) ||
+      p.codigo?.toLowerCase().includes(texto);
+    if (!casaBusca) return false;
+
+    /* NOVO: filtro por tamanho + escopo de estoque */
+    if (filtroTamanho) {
+      const qtd = p.tamanhos?.[filtroTamanho];
+      if (qtd === undefined) return false;                              // produto nao tem esse tamanho
+      if (filtroEstoqueTam === "com" && Number(qtd) <= 0) return false; // sem estoque nesse tamanho
+    }
+    return true;
+  });
 
   const totalProdutos  = products.length;
   const semEstoque     = products.filter(p => p.quantity === 0).length;
@@ -218,19 +252,43 @@ export default function Produtos() {
       <div style={s.card}>
         <div style={s.toolbar}>
           <h2 style={{ margin: 0, color: "#071633" }}>Lista de Produtos</h2>
-          <input
-            style={s.input}
-            placeholder="Buscar por nome, categoria, codigo..."
-            value={busca}
-            onChange={e => setBusca(e.target.value)}
-          />
+
+          {/* NOVO: busca + filtro de tamanho + escopo de estoque */}
+          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" as const, alignItems: "center" }}>
+            <input
+              style={s.input}
+              placeholder="Buscar por nome, categoria, codigo..."
+              value={busca}
+              onChange={e => setBusca(e.target.value)}
+            />
+            <select
+              style={s.select}
+              value={filtroTamanho}
+              onChange={e => setFiltroTamanho(e.target.value)}
+            >
+              <option value="">Todos os tamanhos</option>
+              {tamanhosDisponiveis.map(t => (
+                <option key={t} value={t}>{/^[0-9]+$/.test(t) ? `Nr ${t}` : t}</option>
+              ))}
+            </select>
+            <select
+              style={s.select}
+              value={filtroEstoqueTam}
+              onChange={e => setFiltroEstoqueTam(e.target.value as "todos" | "com")}
+              disabled={!filtroTamanho}
+              title={!filtroTamanho ? "Escolha um tamanho primeiro" : ""}
+            >
+              <option value="todos">Todos os produtos</option>
+              <option value="com">Com estoque (&gt;0)</option>
+            </select>
+          </div>
         </div>
 
         {loading ? (
           <p style={{ textAlign: "center", color: "#6b7280", padding: "32px" }}>Carregando...</p>
         ) : produtosFiltrados.length === 0 ? (
           <p style={{ textAlign: "center", color: "#6b7280", padding: "32px" }}>
-            {busca ? "Nenhum produto encontrado." : "Nenhum produto cadastrado."}
+            {(busca || filtroTamanho) ? "Nenhum produto encontrado." : "Nenhum produto cadastrado."}
           </p>
         ) : (
           <div style={{ overflowX: "auto" }}>
